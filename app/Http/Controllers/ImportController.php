@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ImportBatch;
+use App\Models\ScholarshipDecree;
 use App\Models\SurveyPeriod;
 use App\Models\User;
 use App\Services\Audit;
@@ -58,8 +59,11 @@ class ImportController extends Controller
         return back()->with('status', 'Koreksi disimpan; validasi dihitung ulang.');
     }
 
-    public function show(ImportBatch $batch): View
+    public function show(ImportBatch $batch): View|RedirectResponse
     {
+        if ($batch->type === 'scholarship') {
+            return redirect()->route('scholarships.import.show', [ScholarshipDecree::findOrFail($batch->scholarship_decree_id), $batch]);
+        }
         $users = User::role('surveyor')->where('active', true)->orderBy('name')->get();
         $teams = collect($batch->rows)->pluck('team')->filter()->unique()->values();
 

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\SurveyMethod;
 use App\Models\ImportBatch;
 use App\Models\OnsiteInterview;
+use App\Models\ScholarshipDecree;
 use App\Models\Student;
 use App\Models\StudyProgram;
 use App\Models\SurveyAssignment;
@@ -19,6 +20,12 @@ class ImportService
 {
     /** Kolom daftar wawancara onsite: NO, NAMA, NIM, PRODI, CATATAN. */
     public const ONSITE_MAPPING = ['name' => 1, 'nim' => 2, 'program' => 3, 'notes' => 4];
+
+    /** Kolom lampiran SK penerima beasiswa: NO, NAMA, NIM, PRODI, NOMINAL, KETERANGAN. */
+    public const SCHOLARSHIP_MAPPING = ['sequence' => 0, 'name' => 1, 'nim' => 2, 'program' => 3, 'amount' => 4, 'notes' => 5];
+
+    /** @var list<string> Jenis impor yang barisnya dikenali dari NIM. */
+    private const STUDENT_LIST_TYPES = ['students', 'onsite', 'scholarship'];
 
     /**
      * Keterangan tiap baris daftar wawancara terhadap data yang sudah ada, untuk ditinjau sebelum konfirmasi.
@@ -45,6 +52,23 @@ class ImportService
 
             return $status.(strlen($row['nim']) !== $usualLength ? ' · NIM '.strlen($row['nim']).' digit, periksa kembali' : '');
         })->all();
+    }
+
+    /**
+     * Nominal rupiah dari sel Excel: angka biasa, atau teks seperti "Rp.2.000.000,-" dan "2.000.000,00".
+     */
+    public static function amount(mixed $value): ?int
+    {
+        $text = trim((string) $value);
+        if ($text === '') {
+            return null;
+        }
+        if (is_numeric($text)) {
+            return (int) round((float) $text);
+        }
+        $digits = preg_replace('/[.\s]/', '', preg_replace('/,(-|0{1,2})?$/', '', preg_replace('/^Rp\.?\s*/i', '', $text)));
+
+        return preg_match('/^\d{1,12}$/', $digits) ? (int) $digits : null;
     }
 
     public static function phone($value): ?string
@@ -97,10 +121,10 @@ class ImportService
         $ws = $sheet ? $book->getSheetByName($sheet) : ($type === 'users' ? ($book->getSheetByName('LAPORAN DUK') ?? $book->getActiveSheet()) : $book->getActiveSheet());
         abort_unless($ws, 422, 'Sheet tidak ditemukan.');
         $raw = $ws->toArray(null, true, false, false);
-        $map = $mapping ?? ($type === 'users' ? ['name' => 2, 'nip' => 6, 'phone' => 28, 'email' => 30, 'position' => 9, 'unit' => 34] : ($type === 'onsite' ? self::ONSITE_MAPPING : ['name' => 1, 'nim' => 2, 'semester' => 3, 'program' => 4, 'phone' => 5, 'father_job' => 6, 'mother_job' => 7, 'father_education' => 8, 'mother_education' => 9, 'father_phone' => 10, 'mother_phone' => 11, 'address' => 12, 'city' => 13, 'team' => 14, 'schedule' => 15]));
+        $map = $mapping ?? ($type === 'users' ? ['name' => 2, 'nip' => 6, 'phone' => 28, 'email' => 30, 'position' => 9, 'unit' => 34] : ($type === 'onsite' ? self::ONSITE_MAPPING : ($type === 'scholarship' ? self::SCHOLARSHIP_MAPPING : ['name' => 1, 'nim' => 2, 'semester' => 3, 'program' => 4, 'phone' => 5, 'father_job' => 6, 'mother_job' => 7, 'father_education' => 8, 'mother_education' => 9, 'father_phone' => 10, 'mother_phone' => 11, 'address' => 12, 'city' => 13, 'team' => 14, 'schedule' => 15])));
         $rows = [];
         foreach ($raw as $index => $row) {
-            $hasStudentId = in_array($type, ['students', 'onsite'], true) && preg_match('/^\d{8,20}$/', trim(ltrim((string) ($row[$map['nim']] ?? ''), "'")));
+            $hasStudentId = in_array($type, self::STUDENT_LIST_TYPES, true) && preg_match('/^\d{8,20}$/', trim(ltrim((string) ($row[$map['nim']] ?? ''), "'")));
             if ((! is_numeric($row[0] ?? null) && ! $hasStudentId) || ! trim((string) ($row[$map['name']] ?? ''))) {
                 continue;
             }
@@ -137,11 +161,14 @@ class ImportService
                 $errors[$i][] = 'Duplikat dalam file.';
             }
             $seen[$id] = true;
-            if ($type !== 'onsite' && ($type === 'users' ? User::withTrashed()->where('nip', $id)->exists() : Student::withTrashed()->where('nim', $id)->exists())) {
+            if (! in_array($type, ['onsite', 'scholarship'], true) && ($type === 'users' ? User::withTrashed()->where('nip', $id)->exists() : Student::withTrashed()->where('nim', $id)->exists())) {
                 $errors[$i][] = 'Identifier sudah ada di database.';
             }
-            if (in_array($type, ['students', 'onsite'], true) && empty($r['program'])) {
+            if (in_array($type, self::STUDENT_LIST_TYPES, true) && empty($r['program'])) {
                 $errors[$i][] = 'Prodi kosong.';
+            }
+            if ($type === 'scholarship' && filled($r['amount'] ?? null) && self::amount($r['amount']) === null) {
+                $errors[$i][] = 'Nominal tidak terbaca.';
             }
             if ($type === 'students' && empty($r['address'])) {
                 $errors[$i][] = 'Alamat kosong.';
@@ -164,6 +191,14 @@ class ImportService
                 if ($id) {
                     abort_unless(User::role('surveyor')->where('active', true)->whereKey($id)->exists(), 422, 'Pemetaan harus ke akun surveyor aktif.');
                 }
+            }
+            if ($b->type === 'scholarship') {
+                $decree = ScholarshipDecree::findOrFail($b->scholarship_decree_id);
+                $result = app(ScholarshipService::class)->import($b->rows, $decree);
+                $b->update(['status' => 'imported']);
+                Audit::record('import.confirmed', $b, [], ['type' => 'scholarship', 'decree_id' => $decree->id] + $result);
+
+                return $result['added'];
             }
             if ($b->type === 'onsite') {
                 abort_unless($periodId, 422, 'Periode wawancara wajib dipilih.');

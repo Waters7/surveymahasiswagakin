@@ -5,6 +5,7 @@
 @can('students.manage')<a class="nav-item {{request()->is('students*')?'active':''}}" href="/students"><x-icon name="graduation-cap"/>Data mahasiswa</a>@endcan
 @can('imports.manage')<a class="nav-item {{request()->is('imports*')?'active':''}}" href="/imports"><x-icon name="file-up"/>Import data</a>@endcan
 @can('surveys.verify')@php($pendingVerifications = \App\Models\Survey::where('status', 'menunggu_verifikasi')->count())<a class="nav-item {{request()->routeIs('verifications.*')?'active':''}}" href="{{route('verifications.index')}}"><x-icon name="shield-check"/>Verifikasi @if($pendingVerifications)<span class="tag-small" aria-label="{{$pendingVerifications}} menunggu verifikasi">{{$pendingVerifications}}</span>@endif</a>@endcan
+@can('scholarships.view')<div class="nav-section">BEASISWA</div><a class="nav-item {{request()->routeIs('scholarships.*')?'active':''}}" href="{{route('scholarships.index')}}" @if(request()->routeIs('scholarships.*')) aria-current="page" @endif><x-icon name="award"/>Penerima beasiswa</a>@endcan
 @can('pangi.use')<div class="nav-section">PERJALANAN DINAS</div><a class="nav-item {{request()->is('pangi*')?'active':''}}" href="/pangi"><x-icon name="route"/>Pengiriman data<span class="tag-small">Jadwal</span></a>@endcan
 @if(auth()->user()->canAny(['masters.manage','users.manage','audit.view']))<div class="nav-section">ADMINISTRASI</div>@endif
 @can('users.manage')<a class="nav-item {{request()->is('users*')?'active':''}}" href="/users"><x-icon name="users"/>Pengguna</a>@endcan

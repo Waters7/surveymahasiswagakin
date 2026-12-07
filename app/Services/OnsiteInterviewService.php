@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\SurveyMethod;
 use App\Models\OnsiteInterview;
 use App\Models\Student;
-use App\Models\StudyProgram;
 use App\Models\SurveyAssignment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -78,11 +77,7 @@ class OnsiteInterviewService
         $added = 0;
         $skipped = 0;
         foreach ($rows as $row) {
-            $student = Student::withTrashed()->where('nim', $row['nim'])->first();
-            if ($student?->trashed()) {
-                $student->restore();
-            }
-            $student ??= Student::create(['name' => $row['name'], 'nim' => $row['nim'], 'study_program_id' => $this->program($row['program'])->id]);
+            $student = Student::findOrCreateByNim($row['nim'], $row['name'], $row['program']);
             $interview = OnsiteInterview::firstOrNew(['student_id' => $student->id, 'survey_period_id' => $periodId]);
             if ($interview->exists) {
                 $skipped++;
@@ -94,16 +89,5 @@ class OnsiteInterviewService
         }
 
         return ['added' => $added, 'skipped' => $skipped];
-    }
-
-    /**
-     * Nama prodi dicocokkan tanpa membedakan huruf besar-kecil agar penulisan kapital tidak membuat prodi ganda.
-     */
-    private function program(string $name): StudyProgram
-    {
-        $name = trim(preg_replace('/\s+/', ' ', $name));
-
-        return StudyProgram::all()->first(fn (StudyProgram $program): bool => Str::lower(trim($program->name)) === Str::lower($name))
-            ?? StudyProgram::create(['name' => Str::title(Str::lower($name))]);
     }
 }

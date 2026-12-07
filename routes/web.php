@@ -7,6 +7,7 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\OnsiteInterviewController;
 use App\Http\Controllers\PangiController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ScholarshipController;
 use App\Http\Controllers\SurveyController;
 use App\Http\Controllers\SurveyorReportController;
 use App\Http\Controllers\SurveyResultController;
@@ -61,6 +62,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/imports/{batch}', [ImportController::class, 'show']);
         Route::post('/imports/{batch}/correct', [ImportController::class, 'correct']);
         Route::post('/imports/{batch}/confirm', [ImportController::class, 'confirm']);
+    });
+    Route::middleware('can:scholarships.view')->prefix('scholarships')->name('scholarships.')->controller(ScholarshipController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:scholarships.manage')->name('store');
+        Route::get('/{decree}', 'show')->name('show');
+        Route::get('/{decree}/recipients.xlsx', 'excel')->name('excel');
+        Route::middleware('can:scholarships.manage')->group(function () {
+            Route::post('/{decree}/import', 'upload')->name('import');
+            Route::get('/{decree}/import/{batch}', 'importShow')->name('import.show');
+            Route::post('/{decree}/import/{batch}', 'importConfirm')->name('import.confirm');
+            Route::delete('/{decree}/recipients/{recipient}', 'destroyRecipient')->scopeBindings()->name('recipients.destroy');
+        });
     });
     Route::middleware('can:students.manage')->group(function () {
         Route::get('/students', [AdminController::class, 'students']);

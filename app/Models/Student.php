@@ -40,4 +40,23 @@ class Student extends Record
     {
         return $this->hasMany(Survey::class);
     }
+
+    public function scholarships(): HasMany
+    {
+        return $this->hasMany(ScholarshipRecipient::class);
+    }
+
+    /**
+     * Mahasiswa dari daftar impor dicari berdasarkan NIM (termasuk yang pernah dihapus, lalu dipulihkan);
+     * bila belum ada, dibuat dari nama dan prodi pada daftar.
+     */
+    public static function findOrCreateByNim(string $nim, string $name, string $program): self
+    {
+        $student = self::withTrashed()->where('nim', $nim)->first();
+        if ($student?->trashed()) {
+            $student->restore();
+        }
+
+        return $student ?? self::create(['name' => $name, 'nim' => $nim, 'study_program_id' => StudyProgram::findOrCreateByName($program)->id]);
+    }
 }

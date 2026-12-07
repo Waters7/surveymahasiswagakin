@@ -18,11 +18,11 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(StudyProgramSeeder::class);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        $perms = ['surveys.view-all', 'surveys.work', 'surveys.verify', 'students.manage', 'assignments.manage', 'imports.manage', 'users.manage', 'masters.manage', 'audit.view', 'reports.export', 'pangi.use'];
+        $perms = ['surveys.view-all', 'surveys.work', 'surveys.verify', 'students.manage', 'assignments.manage', 'imports.manage', 'users.manage', 'masters.manage', 'audit.view', 'reports.export', 'pangi.use', 'scholarships.view', 'scholarships.manage'];
         foreach ($perms as $p) {
             Permission::findOrCreate($p, 'web');
         }
-        $roles = ['super-admin' => $perms, 'koordinator' => ['surveys.view-all', 'surveys.verify', 'students.manage', 'assignments.manage', 'imports.manage', 'reports.export', 'pangi.use'], 'surveyor' => ['surveys.work', 'reports.export', 'pangi.use'], 'verifikator' => ['surveys.view-all', 'surveys.verify', 'reports.export'], 'pimpinan' => ['surveys.view-all', 'reports.export']];
+        $roles = ['super-admin' => $perms, 'koordinator' => ['surveys.view-all', 'surveys.verify', 'students.manage', 'assignments.manage', 'imports.manage', 'reports.export', 'pangi.use', 'scholarships.view', 'scholarships.manage'], 'surveyor' => ['surveys.work', 'reports.export', 'pangi.use'], 'verifikator' => ['surveys.view-all', 'surveys.verify', 'reports.export', 'scholarships.view'], 'pimpinan' => ['surveys.view-all', 'reports.export', 'scholarships.view']];
         foreach ($roles as $name => $p) {
             Role::findOrCreate($name, 'web')->syncPermissions($p);
         }
